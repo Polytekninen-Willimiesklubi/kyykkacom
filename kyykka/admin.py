@@ -2,6 +2,8 @@ import typing as t
 from datetime import datetime
 
 from django.contrib import admin, messages
+from django.contrib.auth.admin import UserAdmin
+from django.contrib.auth.models import User
 from django.db import transaction
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import redirect, render
@@ -12,6 +14,21 @@ from kyykka.admin_forms import MatchImportForm, SeasonAccoladeForm
 from kyykka.match_import import find_existing_match_lines, parse_match_file
 
 # Register your models here.
+
+
+class RegistrationDateFilter(admin.DateFieldListFilter):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.title = "When registered"
+
+
+class CustomUserAdmin(UserAdmin):
+    list_display = (*UserAdmin.list_display, "date_joined")
+    list_filter = (*UserAdmin.list_filter, ("date_joined", RegistrationDateFilter))
+
+
+admin.site.unregister(User)
+admin.site.register(User, CustomUserAdmin)
 
 
 class PlayersInTeamInline(admin.TabularInline):
