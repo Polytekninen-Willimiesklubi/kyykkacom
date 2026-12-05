@@ -418,6 +418,7 @@ export const useHofStore = defineStore('hof', () => {
     ]);
 
     const pairWinners = ref([
+        { 'year': 2025, 'first': 'Eetu Knutars, Eetu Peltola', 'second': "Samuli Kantola, Oskari Ekholm" },
         { 'year': 2025, 'first': '-', 'second': "-" },
         { 'year': 2024, 'first': 'Totti Sillanpää, Oskari Ekholm', 'second': "Eemil Ivars, Olli Aula" },
         { 'year': 2023, 'first': 'Erik Kuitunen, Totti Sillanpää', 'second': "Mikko 'Temmi' Kuusio, Pasi Kortelainen" },
@@ -728,7 +729,7 @@ export const useHofStore = defineStore('hof', () => {
     ])
 
     const sm = ref([
-        { 'year': 2026, 'first': 'TBD', 'second': 'TBD' },
+        { 'year': 2026, 'first': 'ITKK', 'second': 'MÄYRÄKOIRA', 'first_players': 'Sami Valjakka, Mikko Kuusio, Eetu Vilenius, Leevi Nevalainen', 'second_players': 'Eero Koskikallio, Tuomas Mustonen, Lauri Sorsa, Samu Toikkanen' },
         { 'year': 2025, 'first': 'Cluster Prospects', 'second': 'MÄYRÄKOIRA' },
         { 'year': 2024, 'first': 'MaHaLasKu', 'second': 'DiSKO' },
         { 'year': 2023, 'first': 'MaHaLasKu', 'second': 'VSOP' },
@@ -746,6 +747,7 @@ export const useHofStore = defineStore('hof', () => {
     ]);
 
     const stars = ref([
+        { 'year': 2026, 'first': '⭐ Samuli Kantola, William Lampi', 'second': '⭐ Lauri Sorsa, Oskari Rajaniemi' },
         { 'year': 2025, 'first': '⭐ Sami Valjakka, Leevi Nevalainen', 'second': '⭐ Eero Koskikallio, Kaarlo Virtanen' },
         { 'year': 2024, 'first': '⭐ Sami Valjakka, Lauri Sorsa', 'second': '⭐ Eino Auvinen, Matias Ylätalo' },
         { 'year': 2023, 'first': '⭐ Totti Sillanpää, Juho Sallasmaa', 'second': '⭐ lassi onne, Veeti Sistonen' },
