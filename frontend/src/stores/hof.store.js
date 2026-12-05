@@ -418,7 +418,7 @@ export const useHofStore = defineStore('hof', () => {
     ]);
 
     const pairWinners = ref([
-        { 'year': 2025, 'first': 'Eetu Knutars, Eetu Peltola', 'second': "Samuli Kantola, Oskari Ekholm" },
+        { 'year': 2026, 'first': 'Eetu Knutars, Eetu Peltola', 'second': "Samuli Kantola, Oskari Ekholm" },
         { 'year': 2025, 'first': '-', 'second': "-" },
         { 'year': 2024, 'first': 'Totti Sillanpää, Oskari Ekholm', 'second': "Eemil Ivars, Olli Aula" },
         { 'year': 2023, 'first': 'Erik Kuitunen, Totti Sillanpää', 'second': "Mikko 'Temmi' Kuusio, Pasi Kortelainen" },
