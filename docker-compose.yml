@@ -26,6 +26,8 @@ services:
     container_name: nkl-django
     build: .
     command: python manage.py runserver 0.0.0.0:8000
+    environment:
+      MEMCACHED_LOCATION: memcached:11211
     volumes:
       - .:/code
     ports:
@@ -40,7 +42,6 @@ services:
       dockerfile: Dockerfile
     ports:
       - "8080:8080"
-    container_name: vue-ui
     volumes:
         - ./frontend:/usr/src/app/my-app
         - /usr/src/app/my-app/node_modules
