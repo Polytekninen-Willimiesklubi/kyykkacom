@@ -52,28 +52,35 @@ Repository for kyykka.com 2.0
    SECRET_KEY = "replace-with-secure-key"
    DEBUG = True
    DATABASES = {
-         "default": {
-               "ENGINE": "django.db.backends.mysql",
-               "NAME": "nkl",
-               "USER": "example",
-               "PASSWORD": "example",
-               "HOST": "127.0.0.1",
-               "PORT": "3306",
-         }
+       "default": {
+           "ENGINE": "django.db.backends.mysql",
+           "NAME": "nkl",
+           "USER": "example",
+           "PASSWORD": "example",
+           "HOST": "127.0.0.1",
+           "PORT": "3306",
+       }
    }
    ```
-
-
 
 - Run migrations:
    ```bash
    python manage.py migrate
    ```
 
-- Populate initial data (optional):
+- Populate a synthetic development dataset (optional):
    ```bash
-   python manage.py shell
-   >>> from utils.dummyGen import *; initGen()
+   python manage.py seed_demo_data
+   ```
+   By default this creates:
+   - 3 Seasons
+   - 12 teams per season, with 6 players per team
+   - Round-Robin and 8-team playoff bracket schedule for each season
+
+   The command refuses to overwrite an existing season year, team name, or demo
+   username. To customize the generated seasons:
+   ```bash
+   python manage.py seed_demo_data --seasons 2 --teams 8 --players-per-team 4 --start-year 2024
    ```
 
 6. Start the development server:
@@ -83,7 +90,6 @@ Repository for kyykka.com 2.0
 
 ### Frontend Setup
 
-1. Install Node.js from [the official website](https://nodejs.org/) if you haven't already
 
 2. Navigate to the frontend directory:
    ```bash
@@ -118,3 +124,46 @@ npm run dev
 - `/frontend/` - Vue.js frontend application
 - `/nkl/` - Django project settings
 - `/utils/` - Utility scripts and helpers
+
+
+## Cache
+
+Memcached is a separate service from the Python `pymemcache` client library. The
+client is installed with the project's Python dependencies (`pip install -e .`);
+the server must also be running at `127.0.0.1:11211` when Django runs directly on
+your machine. The Django app uses it for cached season and statistics data.
+
+- On Ubuntu/Debian, install and start the service:
+  ```bash
+  sudo apt install memcached
+  sudo systemctl enable --now memcached
+  systemctl status memcached
+  ```
+- On Windows, the recommended option is Docker Desktop. From the repository root,
+  run:
+  ```bash
+  docker compose up -d memcached
+  ```
+  This publishes the service at `127.0.0.1:11211` for Django running on Windows.
+  If Django is also running in the Compose `api` container, the Compose config
+  automatically points it to `memcached:11211` instead.
+- Alternatively, install Memcached inside Ubuntu on WSL2 using the Ubuntu
+  instructions above (`sudo apt install memcached`, then
+  `sudo service memcached start`). Run Django from that same WSL2 distribution
+  so its `127.0.0.1:11211` connection reaches Memcached.
+
+To check the connection, open the Django shell and make a short cache
+round-trip:
+```bash
+python manage.py shell
+```
+```python
+>>> from django.core.cache import cache
+>>> cache.set("memcached-check", "ok", 30)
+>>> cache.get("memcached-check")
+'ok'
+>>> cache.delete("memcached-check")
+```
+If this raises `ConnectionRefusedError`, start Memcached and verify it is
+listening on port `11211`. For a non-default host or port, set
+`MEMCACHED_LOCATION` (for example `192.168.1.20:11211`) before starting Django.
