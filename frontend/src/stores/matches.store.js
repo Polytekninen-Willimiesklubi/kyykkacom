@@ -73,7 +73,10 @@ export default defineStore('matches', () => {
             37: "SuperWeekend: Kahdeksannesvälierä",
         };
         const question = '?season=' + navStore.seasonId;
-        const response = await fetch(baseUrl + question, { method: "GET" });
+        const response = await fetch(baseUrl + question, {
+            method: "GET",
+            cache: "no-store",
+        });
         const payload = await response.json();
 
         payload.forEach(ele => {

@@ -100,7 +100,10 @@ watch(searchTerm, async (query, _previousQuery, onCleanup) => {
   try {
     const url = new URL(`${import.meta.env.VITE_API_URL}/haku/`);
     url.searchParams.set('q', query);
-    const response = await fetch(url, { signal: controller.signal });
+    const response = await fetch(url, {
+      signal: controller.signal,
+      cache: 'no-store',
+    });
     if (!response.ok) {
       throw new Error(`Hakua ei voitu tehdä (HTTP ${response.status}).`);
     }

@@ -4,9 +4,12 @@ import { seasonsMappings } from "@/tournament_templates";
 const baseUrl = `${import.meta.env.VITE_API_URL}/seasons`;
 
 export const useNavBarStore = defineStore('navbar', () => {
-    const selectedSeason = ref(JSON.parse(localStorage.getItem('selectedSeason')) ? JSON.parse(localStorage.getItem('selectedSeason')) : []);
-    const seasons = ref(JSON.parse(localStorage.getItem('allSeasons')) ? JSON.parse(localStorage.getItem('allSeasons')) : []);
-    const loaded = ref(true);
+    const selectedSeason = ref(JSON.parse(localStorage.getItem('selectedSeason')) || []);
+    const seasons = ref([]);
+    const loaded = ref(false);
+    for (const key of ['allSeasons', 'allTeams', 'secondStage', 'seasonTeamAccolades']) {
+        localStorage.removeItem(key);
+    }
 
     const seasonId = computed(() => {
         if (selectedSeason.value === null || selectedSeason.value.id === null) return undefined;
@@ -37,7 +40,7 @@ export const useNavBarStore = defineStore('navbar', () => {
 
     async function setSelectedSeasonById(id) {
         const teamStore = useTeamsStore();
-        if (seasons.value === null) {
+        if (!seasons.value.length) {
             loaded.value = false;
             await getSeasons();
 
@@ -57,15 +60,20 @@ export const useNavBarStore = defineStore('navbar', () => {
 
     async function getSeasons() {
         const teamStore = useTeamsStore();
+        const selectedSeasonId = selectedSeason.value?.id;
+        loaded.value = false;
+        teamStore.clearTeams();
         try {
-            let payload = null;
-            if (!localStorage.allSeasons) {
-                var response = await fetch(baseUrl, { method: 'GET' });
-                payload = await response.json();
+            const response = await fetch(baseUrl, {
+                method: 'GET',
+                cache: 'no-store',
+            });
+            if (!response.ok) {
+                throw new Error(`Failed to load seasons (HTTP ${response.status}).`);
             }
-            const allSeasons = payload !== null
-                ? payload[0]
-                : JSON.parse(localStorage.getItem('allSeasons'));
+            const payload = await response.json();
+            const allSeasons = payload[0];
+            const currentSeason = payload[1];
 
             allSeasons.sort((x, y) => { // This makes the current year top most
                 if (x.name < y.name) {
@@ -76,16 +84,19 @@ export const useNavBarStore = defineStore('navbar', () => {
                     return 0;
                 }
             })
-            // There is two values in body and second one is current year
-            selectedSeason.value = payload !== null ? payload[1] : allSeasons[1]
+            selectedSeason.value = allSeasons.find(
+                season => season.id === selectedSeasonId
+            ) ?? currentSeason;
             localStorage.setItem('selectedSeason', JSON.stringify(selectedSeason.value))
             seasons.value = allSeasons;
-            localStorage.setItem('allSeasons', JSON.stringify(allSeasons));
-            teamStore.getTeams();
+            await teamStore.getTeams();
 
         } catch (error) {
-            console.log(error);
-            seasons.value = { error };
+            console.error('Failed to refresh seasons and teams.', error);
+            seasons.value = [];
+            teamStore.clearTeams();
+        } finally {
+            loaded.value = true;
         }
     }
     return {

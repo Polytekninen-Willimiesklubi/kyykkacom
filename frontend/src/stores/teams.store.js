@@ -11,9 +11,9 @@ export const useTeamsStore = defineStore('joukkue', () => {
     const allTeamsAllTimeStats = ref([])
     const selectedSeasonId = ref(null);
     const unReservedPlayers = ref([]);
-    const allTeams = ref(JSON.parse(localStorage.getItem('allTeams')) ? JSON.parse(localStorage.getItem('allTeams')) : []);
-    const seasonTeamAccolades = ref(JSON.parse(localStorage.getItem('seasonTeamAccolades')) ? JSON.parse(localStorage.getItem('seasonTeamAccolades')) : {});
-    const secondStage = ref(JSON.parse(localStorage.getItem('secondStage')) ? JSON.parse(localStorage.getItem('secondStage')) : []);
+    const allTeams = ref([]);
+    const seasonTeamAccolades = ref({});
+    const secondStage = ref([]);
     const loading = ref(false);
     const loaded = ref(false);
     const singleLoading = ref(false);
@@ -165,7 +165,14 @@ export const useTeamsStore = defineStore('joukkue', () => {
         const question = '?season=' + navStore.seasonId + '&post_season=0'
         try {
             loading.value = true;
-            const response = await fetch(baseUrl + question, { method: 'GET' });
+            loaded.value = false;
+            const response = await fetch(baseUrl + question, {
+                method: 'GET',
+                cache: 'no-store',
+            });
+            if (!response.ok) {
+                throw new Error(`Failed to load teams (HTTP ${response.status}).`);
+            }
             const payload = await response.json();
             if (navStore.selectedSeason.playoff_format === 8) {
                 allTeams.value = payload["first_stage"];
@@ -174,9 +181,6 @@ export const useTeamsStore = defineStore('joukkue', () => {
                 allTeams.value = payload["bracket"];
                 secondStage.value = [];
             }
-            localStorage.setItem('allTeams', JSON.stringify(allTeams.value));
-            localStorage.setItem('secondStage', JSON.stringify(secondStage.value));
-
             seasonTeamAccolades.value = {};
             for (const [teamId, accolades] of Object.entries(payload["accolades"])) {
                 for (const accolade of accolades) {
@@ -203,12 +207,11 @@ export const useTeamsStore = defineStore('joukkue', () => {
                     }
                 }
             }
-            localStorage.setItem('seasonTeamAccolades', JSON.stringify(seasonTeamAccolades.value));
-
             loading.value = false;
             loaded.value = true;
         } catch (error) {
             console.log(error);
+            clearTeams();
             return false;
         } finally {
             loading.value = false;
@@ -216,11 +219,21 @@ export const useTeamsStore = defineStore('joukkue', () => {
         return true;
     }
 
+    function clearTeams() {
+        allTeams.value = [];
+        secondStage.value = [];
+        seasonTeamAccolades.value = {};
+        loaded.value = false;
+    }
+
     async function getTeamsAllSeasons() {
         loading.value = true;
         loaded.value = false;
         try {
-            const response = await fetch(baseUrl + "all/", { method: 'GET' });
+            const response = await fetch(baseUrl + "all/", {
+                method: 'GET',
+                cache: 'no-store',
+            });
             const payload = await response.json();
 
             allTeamsAllSeasonsStats.value = payload[0];
@@ -248,7 +261,10 @@ export const useTeamsStore = defineStore('joukkue', () => {
         const navStore = useNavBarStore();
 
         const question = teamIndex + '/?seasons=' + navStore.seasonId; // TODO this doesen't need season id?
-        const response = await fetch(baseUrl + question, { method: 'GET' });
+        const response = await fetch(baseUrl + question, {
+            method: 'GET',
+            cache: 'no-store',
+        });
         const payload = await response.json();
 
         let recent_year = -1
@@ -367,6 +383,7 @@ export const useTeamsStore = defineStore('joukkue', () => {
         aggregationSetting,
         filteredAllResults,
         getTeams,
+        clearTeams,
         getTeamPlayers,
         getTeamsAllSeasons,
         getReserve,

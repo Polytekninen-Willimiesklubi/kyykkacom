@@ -1,6 +1,7 @@
 import datetime
 
 from django.contrib.auth.models import User
+from django.core.cache import cache
 from django.test import override_settings
 from django.urls import reverse
 from rest_framework import status
@@ -575,6 +576,70 @@ class SearchAPI(APITestCase):
                 response = self.client.get(reverse("haku"), params)
 
                 self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+
+@override_settings(
+    CACHES={"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
+)
+class ThrowCacheInvalidation(APITestCase):
+    def setUp(self):
+        self.season = Season.objects.create(year="2025")
+        CurrentSeason.objects.create(season=self.season)
+        home_team = Team.objects.create(name="Home", abbreviation="H")
+        away_team = Team.objects.create(name="Away", abbreviation="A")
+        home_team_season = TeamsInSeason.objects.create(
+            season=self.season,
+            team=home_team,
+            current_name="Home",
+            current_abbreviation="H",
+        )
+        away_team_season = TeamsInSeason.objects.create(
+            season=self.season,
+            team=away_team,
+            current_name="Away",
+            current_abbreviation="A",
+        )
+        self.match = Match.objects.create(
+            season=self.season,
+            match_time=datetime.datetime(2025, 1, 1, tzinfo=datetime.timezone.utc),
+            home_team=home_team_season,
+            away_team=away_team_season,
+        )
+        self.user = User.objects.create_superuser("cache-test", "", "password")
+        self.throw = Throw.objects.create(
+            match=self.match,
+            player=self.user,
+            team=home_team_season,
+            season=self.season,
+            throw_round=1,
+            throw_turn=1,
+            score_first="1",
+        )
+
+    def test_updating_throw_clears_affected_season_caches(self):
+        keys = [
+            "all_players_2025",
+            "all_matches_2025",
+            "all_matches_2025_regular_season",
+            "all_matches_2025_post_season",
+            "all_matches_super_weekend2025",
+            "all_teams_2025",
+            f"player_{self.user.id}_score_total_2025",
+        ]
+        for key in keys:
+            cache.set(key, "stale")
+
+        self.client.force_authenticate(user=self.user)
+        response = self.client.patch(
+            f"/api/throws/update/{self.throw.id}/",
+            {"score_first": "2"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        for key in keys:
+            with self.subTest(key=key):
+                self.assertIsNone(cache.get(key))
 
 
 # class GetAllMatches(APITestCase):
