@@ -40,6 +40,7 @@ from kyykka.models import (
     PlayersInTeam,
     Season,
     SuperWeekend,
+    Team,
     TeamAccolade,
     TeamsInSeason,
     Throw,
@@ -148,6 +149,69 @@ def csrf(request):
 
 def ping(request):
     return JsonResponse({"result:": "pong"})
+
+
+@extend_schema(
+    tags=["search"],
+    description="Search players and teams by name.",
+    parameters=[
+        OpenApiParameter(
+            name="q",
+            type=OpenApiTypes.STR,
+            location=OpenApiParameter.QUERY,
+            required=True,
+            description="Name or partial name to search for",
+        )
+    ],
+)
+class SearchAPI(views.APIView):
+    def get(self, request: Request):
+        query = request.query_params.get("q", "").strip()
+        if not query:
+            return Response(
+                {"detail": "A non-empty 'q' query parameter is required."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        players = (
+            PlayersInTeam.objects.annotate(
+                full_name=Concat(
+                    "player__first_name",
+                    Value(" "),
+                    "player__last_name",
+                    output_field=CharField(),
+                )
+            )
+            .filter(
+                Q(player__first_name__icontains=query)
+                | Q(player__last_name__icontains=query)
+                | Q(full_name__icontains=query)
+            )
+            .values("player_id", "full_name")
+            .distinct()
+            .order_by("player__first_name", "player__last_name")[:25]
+        )
+        teams = (
+            Team.objects.filter(
+                Q(name__icontains=query)
+                | Q(abbreviation__icontains=query)
+                | Q(teamsinseason__current_name__icontains=query)
+                | Q(teamsinseason__current_abbreviation__icontains=query)
+            )
+            .values("id", "name", "abbreviation")
+            .distinct()
+            .order_by("name")[:25]
+        )
+
+        return Response(
+            {
+                "players": [
+                    {"id": player["player_id"], "name": player["full_name"].strip()}
+                    for player in players
+                ],
+                "teams": list(teams),
+            }
+        )
 
 
 score_fields = ["score_first", "score_second", "score_third", "score_fourth"]
