@@ -147,7 +147,7 @@ DATABASES = {}
 CACHES = {
     "default": {
         "BACKEND": "django.core.cache.backends.memcached.PyMemcacheCache",
-        "LOCATION": "127.0.0.1:11211",
+        "LOCATION": os.environ.get("MEMCACHED_LOCATION", "127.0.0.1:11211"),
     }
 }
 
@@ -206,3 +206,6 @@ try:
     exec(open(os.path.join(os.path.dirname(__file__), "settings_local.py")).read())
 except Exception as e:
     print("Error reading settings_local", e)
+
+if DEBUG and "debug_toolbar" not in INSTALLED_APPS:
+    INSTALLED_APPS.append("debug_toolbar")
