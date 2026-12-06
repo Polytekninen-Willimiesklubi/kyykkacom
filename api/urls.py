@@ -61,6 +61,7 @@ urlpatterns = [
         name="accolades-detail",
     ),
     path("records/", views.RecordViewSet.as_view({"get": "list"}), name="records-list"),
+    path("haku/", views.SearchAPI.as_view(), name="haku"),
 ]
 
 router = SimpleRouter()

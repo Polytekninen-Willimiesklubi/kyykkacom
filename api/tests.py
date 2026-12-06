@@ -13,6 +13,7 @@ from kyykka.models import (
     PlayersInTeam,
     Season,
     Team,
+    TeamsInSeason,
     Throw,
 )
 
@@ -522,6 +523,58 @@ class GetStatsWhenNoThrows(APITestCase):
     #     self.assertEqual(response.data["zero_percentage"], 0)
     #     self.assertEqual(response.data["score_per_throw"], 0)
     #     self.assertEqual(response.data["avg_throw_turn"], 0)
+
+
+class SearchAPI(APITestCase):
+    def setUp(self):
+        season = Season.objects.create(year="2025")
+        team = Team.objects.create(name="Old Name", abbreviation="OLD")
+        team_season = TeamsInSeason.objects.create(
+            season=season,
+            team=team,
+            current_name="Current Kyykkä Team",
+            current_abbreviation="CKT",
+            bracket=1,
+        )
+        self.player = User.objects.create_user(
+            "ada@example.com",
+            first_name="Ada",
+            last_name="Lovelace",
+        )
+        PlayersInTeam.objects.create(team_season=team_season, player=self.player)
+
+    def test_search_matches_player_full_name(self):
+        response = self.client.get(reverse("haku"), {"q": "Ada Lovelace"})
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            response.data["players"],
+            [{"id": self.player.id, "name": "Ada Lovelace"}],
+        )
+
+    def test_search_matches_current_team_name_and_abbreviation(self):
+        for query in ("Kyykkä", "CKT"):
+            with self.subTest(query=query):
+                response = self.client.get(reverse("haku"), {"q": query})
+
+                self.assertEqual(response.status_code, status.HTTP_200_OK)
+                self.assertEqual(
+                    response.data["teams"],
+                    [
+                        {
+                            "id": Team.objects.get(name="Old Name").id,
+                            "name": "Old Name",
+                            "abbreviation": "OLD",
+                        }
+                    ],
+                )
+
+    def test_search_requires_non_empty_query(self):
+        for params in ({}, {"q": "  "}):
+            with self.subTest(params=params):
+                response = self.client.get(reverse("haku"), params)
+
+                self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
 
 # class GetAllMatches(APITestCase):

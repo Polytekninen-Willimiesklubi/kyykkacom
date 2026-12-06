@@ -79,7 +79,6 @@
     </template>
 
     <v-spacer class="hidden-md-and-down" />
-    <v-spacer class="hidden-md-and-down" />
     <v-select
       @update:model-value="(val) => navStore.setSelectedSeason(val)"
       v-model="navStore.selectedSeason"
@@ -117,7 +116,21 @@
       />
     </div>
 
-    <v-spacer />
+    <form class="global-search hidden-md-and-down" @submit.prevent="submitSearch">
+      <v-text-field
+        v-model="searchQuery"
+        clearable
+        hide-details
+        density="compact"
+        variant="solo-filled"
+        prepend-inner-icon="mdi-magnify"
+        placeholder="Etsi"
+        aria-label="Hae pelaajia ja joukkueita"
+        @click:prepend-inner="submitSearch"
+      />
+    </form>
+
+    <v-spacer class="hidden-lg-and-up" />
     <v-app-bar-nav-icon class="hidden-lg-and-up mr-4" @click.stop="drawer = !drawer"/>
   </v-app-bar>
   <v-navigation-drawer
@@ -126,6 +139,21 @@
     temporary
   >
     <v-list :nav="true">
+      <v-list-item>
+        <form class="mobile-search" @submit.prevent="submitSearch">
+          <v-text-field
+            v-model="searchQuery"
+            clearable
+            hide-details
+            density="comfortable"
+            variant="solo-filled"
+            prepend-inner-icon="mdi-magnify"
+            placeholder="Etsi pelaajia ja joukkueita"
+            aria-label="Hae pelaajia ja joukkueita"
+            @click:prepend-inner="submitSearch"
+          />
+        </form>
+      </v-list-item>
 
       <template v-for="item in headersNavBar">
         <v-list-item v-if="(item.title !== 'Oma Joukkue' || userStore.teamId) && item.title !== 'Info'"
@@ -201,12 +229,23 @@
 import { useNavBarStore } from '../stores/navbar.store';
 import { useAuthStore } from '../stores/auth.store';
 import { headersNavBar } from '@/stores/headers';
+import { useRouter } from 'vue-router';
 
 
 const navStore = useNavBarStore();
 const userStore = useAuthStore();
+const router = useRouter();
 
 const drawer = ref(false);
+const searchQuery = ref('');
+
+function submitSearch() {
+  const query = searchQuery.value.trim();
+  if (!query) return;
+
+  drawer.value = false;
+  router.push({ path: '/haku', query: { q: query } });
+}
 
 if (navStore.seasons && !navStore.seasons.length) {
   navStore.getSeasons();
@@ -237,5 +276,15 @@ a {
 
 .v-select {
   width: 7%;
+}
+
+.global-search {
+  width: min(18rem, 22vw);
+  margin-left: 1rem;
+  margin-right: 1rem;
+}
+
+.mobile-search {
+  width: 100%;
 }
 </style>
