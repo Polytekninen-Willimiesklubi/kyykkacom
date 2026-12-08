@@ -247,9 +247,6 @@ function submitSearch() {
   router.push({ path: '/haku', query: { q: query } });
 }
 
-if (navStore.seasons && !navStore.seasons.length) {
-  navStore.getSeasons();
-}
 </script>
 
 <style>

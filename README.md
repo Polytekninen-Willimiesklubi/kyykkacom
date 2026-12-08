@@ -83,6 +83,15 @@ Repository for kyykka.com 2.0
    python manage.py seed_demo_data --seasons 2 --teams 8 --players-per-team 4 --start-year 2024
    ```
 
+- Create a development superuser separately when needed:
+   ```bash
+   python manage.py create_demo_admin
+   ```
+   This creates `admin` / `admin` for the Django admin and site admin features.
+   The weak password is only for isolated synthetic development data; never use it
+   on a public or production database. The command refuses to change an existing
+   `admin` account.
+
 6. Start the development server:
    ```bash
    python manage.py runserver localhost:8000

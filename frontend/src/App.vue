@@ -10,11 +10,7 @@
 import { useNavBarStore } from '@/stores/navbar.store';
 
 const store = useNavBarStore()
-
-if (!store.selectedSeason) {
-  // Index starts at 1 : 2000
-  store.setSelectedSeasonById(new Date().getFullYear() - 2000 + 1);
-}
+store.getSeasons();
 
 </script>
 
