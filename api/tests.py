@@ -215,6 +215,23 @@ class PlayerReservation(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
 
+class SuperuserLogin(APITestCase):
+    def test_superuser_login_without_team(self):
+        season = Season.objects.create(year="2025")
+        CurrentSeason.objects.create(season=season)
+        User.objects.create_superuser("admin", "", "admin")
+
+        response = self.client.post(
+            reverse("login"),
+            {"username": "admin", "password": "admin"},
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["role"], 2)
+        self.assertIsNone(response.data["team_id"])
+        self.assertIsNone(response.data["team_season_id"])
+
+
 class PikeCountInStats(APITestCase):
     """Verify that pikes are counted and shown correctly in stats"""
 
