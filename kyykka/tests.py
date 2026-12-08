@@ -1,5 +1,6 @@
 from io import StringIO
 
+from django.contrib.auth.models import User
 from django.core.management import CommandError, call_command
 from django.test import TestCase
 
@@ -149,3 +150,23 @@ class SeedDemoDataCommandTests(TestCase):
                 stdout=StringIO(),
             )
         self.assertEqual(Match.objects.filter(season=season).count(), match_count)
+
+
+class CreateDemoAdminCommandTests(TestCase):
+    def test_creates_admin_user_with_development_credentials(self):
+        call_command("create_demo_admin")
+
+        admin = User.objects.get(username="admin")
+        self.assertTrue(admin.is_superuser)
+        self.assertTrue(admin.is_staff)
+        self.assertTrue(admin.check_password("admin"))
+
+    def test_refuses_to_change_an_existing_user(self):
+        existing_user = User.objects.create_user("admin", password="original")
+
+        with self.assertRaises(CommandError):
+            call_command("create_demo_admin")
+
+        existing_user.refresh_from_db()
+        self.assertFalse(existing_user.is_superuser)
+        self.assertTrue(existing_user.check_password("original"))

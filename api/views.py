@@ -327,18 +327,22 @@ class LoginAPI(generics.GenericAPIView):
         serializer.is_valid(raise_exception=True)
         user = serializer.validated_data
         login(request, user)
-        try:
-            current = CurrentSeason.objects.first().season
+        team_id = None
+        team_season_id = None
+        current = CurrentSeason.objects.first()
+        if current is not None:
             player_in_team = PlayersInTeam.objects.filter(
-                player=user, team_season__season=current
+                player=user, team_season__season=current.season
             ).first()
-            team_id = player_in_team.team_season.team.id
-            team_season_id = player_in_team.team_season.id
+            if player_in_team is not None:
+                team_id = player_in_team.team_season.team.id
+                team_season_id = player_in_team.team_season.id
+
+        try:
             role = getRole(user)
-            # role = '1' if player_in_team.is_captain else '0'
-        except (PlayersInTeam.DoesNotExist, AttributeError):
-            team_id = None
-            role = 0
+        except CurrentSeason.DoesNotExist:
+            role = 2 if user.is_superuser else 0
+
         response = Response(
             {
                 "success": True,
@@ -1237,7 +1241,7 @@ class TeamViewSet(viewsets.ReadOnlyModelViewSet):
                 if result["matches_played"] == 0 and allow_zero_played is False:
                     continue
                 # Ignore superweekend games
-                if result["match_type"] > 30:
+                if result["match_type"] and result["match_type"] > 30:
                     continue
                 index = result["id"]
                 if result["playoff"] and index not in single_results["playoff"]:
