@@ -1,5 +1,6 @@
 import csv
 import io
+from collections import Counter
 from datetime import datetime
 
 from django.utils import timezone
@@ -18,6 +19,7 @@ def parse_match_file(
     away_column,
     field_column,
     has_header,
+    ignore_existing=False,
 ):
     try:
         content = uploaded_file.read().decode("utf-8-sig")
@@ -125,11 +127,42 @@ def parse_match_file(
         seen_matches.add(match_key)
 
     existing_lines = find_existing_match_lines(parsed_rows, season)
-    errors.extend(
-        f"Row {line_number}: this match already exists in the selected season."
-        for line_number in existing_lines
-    )
+    if not ignore_existing:
+        errors.extend(
+            f"Row {line_number}: this match already exists in the selected season."
+            for line_number in existing_lines
+        )
     return parsed_rows, errors
+
+
+def exclude_existing_match_rows(rows, season):
+    existing_lines = set(find_existing_match_lines(rows, season))
+    return (
+        [row for row in rows if row["line"] not in existing_lines],
+        len(existing_lines),
+    )
+
+
+def summarize_match_rows(rows, team_abbreviations):
+    weekly_counts = Counter()
+    team_counts = dict.fromkeys(team_abbreviations, 0)
+    match_dates = []
+
+    for row in rows:
+        match_time = datetime.fromisoformat(row["match_time"])
+        iso_week = match_time.isocalendar()
+        weekly_counts[f"{iso_week.year}-W{iso_week.week:02d}"] += 1
+        team_counts[row["home_abbreviation"]] += 1
+        team_counts[row["away_abbreviation"]] += 1
+        match_dates.append(match_time.date())
+
+    return {
+        "weekly_counts": sorted(weekly_counts.items()),
+        "team_counts": sorted(team_counts.items()),
+        "equal_team_games": len(set(team_counts.values())) <= 1,
+        "start_date": min(match_dates).isoformat() if match_dates else None,
+        "end_date": max(match_dates).isoformat() if match_dates else None,
+    }
 
 
 def find_existing_match_lines(rows, season):

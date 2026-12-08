@@ -18,9 +18,29 @@
     <h2>Preview for season {{ preview.season }}</h2>
     <p>Year check passed: every match date is in {{ preview.season }}. No database changes have been made.</p>
     <p>{{ preview.rows|length }} matches will be created.</p>
+    <p>{{ preview.ignored_existing_count }} existing matches will be skipped.</p>
+    <h3>Schedule summary</h3>
+    {% if preview.summary.start_date %}
+    <p>Data dates: {{ preview.summary.start_date }} to {{ preview.summary.end_date }}</p>
+    {% else %}
+    <p>No new match dates to import.</p>
+    {% endif %}
+    {% if preview.summary.equal_team_games %}
+    <p>Every team has the same number of games.</p>
+    {% else %}
+    <p>Teams do not all have the same number of games.</p>
+    {% endif %}
+    <h4>Matches by week</h4>
+    <ul>
+        {% for week, count in preview.summary.weekly_counts %}
+        <li>{{ week }}: {{ count }}</li>
+        {% empty %}
+        <li>No matches to import.</li>
+        {% endfor %}
+    </ul>
     <h3>Matches per team</h3>
     <ul>
-        {% for abbreviation, count in preview.team_counts %}
+        {% for abbreviation, count in preview.summary.team_counts %}
         <li>{{ abbreviation }}: {{ count }}</li>
         {% endfor %}
     </ul>
@@ -50,7 +70,9 @@
     </div>
     <form method="post">
         {% csrf_token %}
+        {% if preview.rows %}
         <button type="submit" name="action" value="commit" class="default">Create these matches</button>
+        {% endif %}
         <button type="submit" name="action" value="cancel">Cancel import</button>
     </form>
 </div>

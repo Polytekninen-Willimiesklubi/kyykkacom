@@ -11,7 +11,12 @@ from django.urls import path
 
 from kyykka import models
 from kyykka.admin_forms import MatchImportForm, SeasonAccoladeForm
-from kyykka.match_import import find_existing_match_lines, parse_match_file
+from kyykka.match_import import (
+    exclude_existing_match_rows,
+    find_existing_match_lines,
+    parse_match_file,
+    summarize_match_rows,
+)
 
 # Register your models here.
 
@@ -360,21 +365,30 @@ def match_bulk_import(request: HttpRequest) -> HttpResponse:
                 return redirect("admin:match-bulk-import")
 
             with transaction.atomic():
-                existing_lines = find_existing_match_lines(staged["rows"], season)
+                existing_lines = set(find_existing_match_lines(staged["rows"], season))
+                ignore_existing = staged.get("ignore_existing", False)
+                rows_to_import = staged["rows"]
+                if ignore_existing:
+                    rows_to_import = [
+                        row
+                        for row in rows_to_import
+                        if row["line"] not in existing_lines
+                    ]
                 season_teams = {
                     team.pk: team
                     for team in models.TeamsInSeason.objects.filter(season=season)
                 }
                 invalid_team_rows = [
                     row["line"]
-                    for row in staged["rows"]
+                    for row in rows_to_import
                     if row["home_team_id"] not in season_teams
                     or row["away_team_id"] not in season_teams
                 ]
-                if existing_lines or invalid_team_rows:
+                if (existing_lines and not ignore_existing) or invalid_team_rows:
                     errors.extend(
                         f"Row {line}: this match already exists in the selected season."
-                        for line in existing_lines
+                        for line in sorted(existing_lines)
+                        if not ignore_existing
                     )
                     errors.extend(
                         f"Row {line}: a team no longer belongs to the selected season."
@@ -382,23 +396,38 @@ def match_bulk_import(request: HttpRequest) -> HttpResponse:
                     )
                     preview = staged
                 else:
-                    models.Match.objects.bulk_create(
-                        [
-                            models.Match(
-                                season=season,
-                                match_time=datetime.fromisoformat(row["match_time"]),
-                                field=row["field"],
-                                home_team=season_teams[row["home_team_id"]],
-                                away_team=season_teams[row["away_team_id"]],
-                                match_type=models.MatchTypes.REGULAR_SEASON,
-                            )
-                            for row in staged["rows"]
-                        ]
-                    )
+                    if rows_to_import:
+                        models.Match.objects.bulk_create(
+                            [
+                                models.Match(
+                                    season=season,
+                                    match_time=datetime.fromisoformat(
+                                        row["match_time"]
+                                    ),
+                                    field=row["field"],
+                                    home_team=season_teams[row["home_team_id"]],
+                                    away_team=season_teams[row["away_team_id"]],
+                                    match_type=models.MatchTypes.REGULAR_SEASON,
+                                )
+                                for row in rows_to_import
+                            ]
+                        )
                     request.session.pop(MATCH_IMPORT_SESSION_KEY, None)
-                    messages.success(
-                        request, f"Imported {len(staged['rows'])} matches successfully."
-                    )
+                    skipped_count = staged.get("ignored_existing_count", 0)
+                    if ignore_existing:
+                        skipped_count += len(existing_lines)
+                    if rows_to_import:
+                        messages.success(
+                            request,
+                            f"Imported {len(rows_to_import)} matches. "
+                            f"Skipped {skipped_count} existing matches.",
+                        )
+                    else:
+                        messages.info(
+                            request,
+                            f"No new matches to import. "
+                            f"Skipped {skipped_count} existing matches.",
+                        )
                     return redirect("admin:index")
         elif form.is_valid():
             rows, errors = parse_match_file(
@@ -411,27 +440,33 @@ def match_bulk_import(request: HttpRequest) -> HttpResponse:
                 away_column=form.cleaned_data["away_column"],
                 field_column=form.cleaned_data["field_column"],
                 has_header=form.cleaned_data["has_header"],
+                ignore_existing=form.cleaned_data["ignore_existing"],
             )
             if not errors:
                 season = form.cleaned_data["season"]
-                team_counts = {}
+                ignored_existing_count = 0
+                if form.cleaned_data["ignore_existing"]:
+                    rows, ignored_existing_count = exclude_existing_match_rows(
+                        rows, season
+                    )
                 for row in rows:
-                    team_counts[row["home_abbreviation"]] = (
-                        team_counts.get(row["home_abbreviation"], 0) + 1
-                    )
-                    team_counts[row["away_abbreviation"]] = (
-                        team_counts.get(row["away_abbreviation"], 0) + 1
-                    )
                     row["display_time"] = datetime.fromisoformat(
                         row["match_time"]
                     ).strftime("%Y-%m-%d %H:%M:%S %Z")
                 preview = {
                     "season": season.year,
                     "rows": rows,
-                    "team_counts": sorted(team_counts.items()),
+                    "ignored_existing_count": ignored_existing_count,
+                    "summary": summarize_match_rows(
+                        rows,
+                        models.TeamsInSeason.objects.filter(season=season).values_list(
+                            "current_abbreviation", flat=True
+                        ),
+                    ),
                 }
                 request.session[MATCH_IMPORT_SESSION_KEY] = {
                     "season_id": season.pk,
+                    "ignore_existing": form.cleaned_data["ignore_existing"],
                     **preview,
                 }
 

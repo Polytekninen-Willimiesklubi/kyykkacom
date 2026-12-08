@@ -37,6 +37,10 @@ class MatchImportForm(forms.Form):
         help_text="Leave blank if the file has no field number.",
     )
     has_header = forms.BooleanField(required=False, label="Skip first row as header")
+    ignore_existing = forms.BooleanField(
+        required=False,
+        label="Skip matches that already exist in this season",
+    )
 
     def clean(self) -> dict[str, t.Any]:
         cleaned_data = super().clean()
