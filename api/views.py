@@ -28,7 +28,7 @@ from rest_framework import generics, mixins, permissions, status, views, viewset
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-import kyykka.serializers as serializers
+from kyykka import serializers
 from kyykka.models import (
     CurrentSeason,
     ExtraBracketStagePlacement,
@@ -582,10 +582,12 @@ class TeamViewSet(viewsets.ReadOnlyModelViewSet):
     def list(self, request):
         season = get_season(request)
 
+        allow_zero_played = False
         if season is not None:
             self.queryset = self.queryset.filter(season=season)
+            allow_zero_played = True
 
-        single_results = self._get_single_results(season)
+        single_results = self._get_single_results(season, allow_zero_played)
 
         single_results = {
             "all": list(single_results["all"].values()),
@@ -679,7 +681,7 @@ class TeamViewSet(viewsets.ReadOnlyModelViewSet):
                     if key == "best_match" and season[key] is None:
                         season[key] = "NaN"
                     data[season["season__year"]][key] = season[key]
-            for key in all_time_stats.keys():
+            for key in all_time_stats:
                 if key in ("match_average", "pike_percentage"):
                     continue
                 elif key not in ("best_round", "best_match"):
@@ -1058,7 +1060,9 @@ class TeamViewSet(viewsets.ReadOnlyModelViewSet):
         }
         return Response((single_results, all_time_results))
 
-    def _get_single_results(self, season: Season | None = None):
+    def _get_single_results(
+        self, season: Season | None = None, allow_zero_played: bool = False
+    ):
         home_results = (
             self.queryset.alias(
                 home_score=F("home_matches__home_first_round_score")
@@ -1230,7 +1234,7 @@ class TeamViewSet(viewsets.ReadOnlyModelViewSet):
         for result_set in (home_results, away_results):
             for result in result_set:
                 # Ignore teams that have not played any matches
-                if result["matches_played"] == 0:
+                if result["matches_played"] == 0 and allow_zero_played is False:
                     continue
                 # Ignore superweekend games
                 if result["match_type"] > 30:
@@ -1650,7 +1654,7 @@ class SuperWeekendAPI(generics.GenericAPIView):
                 ).data
                 setToCache(key, super_weekends)
         else:
-            key = f"superweekend_{str(season.year)}"
+            key = f"superweekend_{season.year!s}"
             super_weekends = getFromCache(key)
 
             if super_weekends is None:
@@ -2420,9 +2424,7 @@ class AllcoladeViewSet(viewsets.ViewSet):
                 )
 
             for player in players:
-                if team_accolade.accolade.name == "SuperWeekend-Cup":
-                    add_accolade(player, team_accolade)
-                elif (
+                if team_accolade.accolade.name == "SuperWeekend-Cup" or (
                     team_accolade.accolade.name
                     in ["Liigamestaruus", "Runkosarjamestaruus"]
                     and player.player.pk in trophy_players
@@ -2709,8 +2711,7 @@ class RecordViewSet(viewsets.ReadOnlyModelViewSet):
                         if match_results[i]["score"] == worst_current_score:
                             match_results.pop(i)
                             continue
-                        if match_results[i]["score"] > new_worst:
-                            new_worst = match_results[i]["score"]
+                        new_worst = max(new_worst, match_results[i]["score"])
                         i += 1
                     worst_current_score = new_worst
                 elif len(match_results) < 10:
@@ -2908,9 +2909,8 @@ class RecordViewSet(viewsets.ReadOnlyModelViewSet):
                     }
                 else:
                     current_streak["streak"] += 1
-        else:
-            if current_streak is not None and current_streak["streak"] > 0:
-                all_streaks.append(current_streak)
+        if current_streak is not None and current_streak["streak"] > 0:
+            all_streaks.append(current_streak)
 
         all_streaks.sort(key=lambda x: (-x["streak"], x["player_name"]))
         # Include all others that are tied with the tenth best result
@@ -3037,9 +3037,8 @@ class RecordViewSet(viewsets.ReadOnlyModelViewSet):
                         }
                     else:
                         current_streak["streak"] += 1
-            else:
-                if current_streak is not None and current_streak["streak"] > 0:
-                    all_streaks.append(current_streak)
+            if current_streak is not None and current_streak["streak"] > 0:
+                all_streaks.append(current_streak)
 
             all_streaks.sort(key=lambda x: (-x["streak"], x["player_name"]))
             # Include all others that are tied with the tenth best result
