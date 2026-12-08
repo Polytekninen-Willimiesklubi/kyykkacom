@@ -47,6 +47,9 @@ def reset_match_cache(match, season_year = ""):
         'match_' + str(match.id) + '_home_score_total',
         'match_' + str(match.id) + '_away_score_total',
         'all_matches_' + season_year,
+        'all_matches_' + season_year + '_regular_season',
+        'all_matches_' + season_year + '_post_season',
+        'all_matches_super_weekend' + season_year,
         'all_teams_' + season_year,
         'all_players_' + season_year,
     ]

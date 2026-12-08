@@ -251,7 +251,10 @@ export const usePlayerStore = defineStore('players', () => {
     loading.value = true;
     let apiCall = baseUrl
     apiCall += season_id !== null ? '?season=' + season_id : ''
-    const response = await fetch(apiCall, { method: 'GET' });
+    const response = await fetch(apiCall, {
+      method: 'GET',
+      cache: 'no-store',
+    });
     players.value = await response.json();
     _ids.value = Object.groupBy(players.value, ({ player }) => player)
     loading.value = false;
@@ -264,7 +267,10 @@ export const usePlayerStore = defineStore('players', () => {
     const hofStore = useHofStore();
     const question = playerIndex + '/?season=' + navStore.seasonId;
     try {
-      const response = await fetch(baseUrl + question, { method: 'GET' });
+      const response = await fetch(baseUrl + question, {
+        method: 'GET',
+        cache: 'no-store',
+      });
       const payload = await response.json();
       await hofStore.getPlayerAccolades(playerIndex);
 

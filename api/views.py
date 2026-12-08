@@ -1583,10 +1583,14 @@ class ThrowAPI(generics.GenericAPIView, mixins.UpdateModelMixin):
     permission_classes = [permissions.IsAuthenticated, IsCaptain, IsCaptainForThrow]
 
     def patch(self, request, *args, **kwargs):
-        cache_reset_key(
-            "all_teams"
-        )  # Updating throw score affects total score of team.
-        return self.partial_update(request, *args, **kwargs)
+        throw = self.get_object()
+        response = self.partial_update(request, *args, **kwargs)
+        if response.status_code < 400:
+            season_year = str(throw.season.year)
+            reset_match_cache(throw.match, season_year=season_year)
+            if throw.player_id is not None:
+                reset_player_cache(throw.player_id, season_year)
+        return response
 
 
 @extend_schema_view(
