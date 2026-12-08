@@ -1,12 +1,22 @@
+import typing as t
+from datetime import datetime
+
 from django.contrib import admin, messages
 from django.contrib.auth.admin import UserAdmin
 from django.contrib.auth.models import User
 from django.db import transaction
+from django.http import HttpRequest, HttpResponse
 from django.shortcuts import redirect, render
 from django.urls import path
 
-import kyykka.models as models
-from kyykka.admin_forms import SeasonAccoladeForm
+from kyykka import models
+from kyykka.admin_forms import MatchImportForm, SeasonAccoladeForm
+from kyykka.match_import import (
+    exclude_existing_match_rows,
+    find_existing_match_lines,
+    parse_match_file,
+    summarize_match_rows,
+)
 
 # Register your models here.
 
@@ -47,7 +57,7 @@ class ThrowsInMatchInline(admin.TabularInline):
     can_delete = False
     extra = 0
 
-    def has_add_permission(self, request, obj):
+    def has_add_permission(self, request, obj) -> t.Literal[False]:
         return False
 
 
@@ -129,7 +139,7 @@ def season_end_accolades(request, season_id: int | None = None):
                 initial["individual_tournament_winner"] = player_accolade.player.pk
             elif player_accolade.placement == 2:
                 initial["individual_tournament_finalist"] = player_accolade.player.pk
-        elif player_accolade.accolade.name in label_to_field.keys():
+        elif player_accolade.accolade.name in label_to_field:
             initial[label_to_field[player_accolade.accolade.name]] = (
                 player_accolade.player.pk
             )
@@ -324,6 +334,152 @@ def season_end_accolades(request, season_id: int | None = None):
     return render(request, "admin/season_accolades_form.html", context)
 
 
+MATCH_IMPORT_SESSION_KEY = "match_import_preview"
+
+
+def match_bulk_import(request: HttpRequest) -> HttpResponse:
+    form = MatchImportForm(request.POST or None, request.FILES or None)
+    preview = None
+    errors = []
+
+    if request.method == "POST":
+        action = request.POST.get("action", "preview")
+        if action == "cancel":
+            request.session.pop(MATCH_IMPORT_SESSION_KEY, None)
+            messages.info(request, "Match import cancelled.")
+            return redirect("admin:index")
+
+        if action == "commit":
+            staged = request.session.get(MATCH_IMPORT_SESSION_KEY)
+            if not staged:
+                messages.error(
+                    request, "The preview expired. Please upload the file again."
+                )
+                return redirect("admin:match-bulk-import")
+
+            try:
+                season = models.Season.objects.get(pk=staged["season_id"])
+            except models.Season.DoesNotExist:
+                request.session.pop(MATCH_IMPORT_SESSION_KEY, None)
+                messages.error(request, "The selected season no longer exists.")
+                return redirect("admin:match-bulk-import")
+
+            with transaction.atomic():
+                existing_lines = set(find_existing_match_lines(staged["rows"], season))
+                ignore_existing = staged.get("ignore_existing", False)
+                rows_to_import = staged["rows"]
+                if ignore_existing:
+                    rows_to_import = [
+                        row
+                        for row in rows_to_import
+                        if row["line"] not in existing_lines
+                    ]
+                season_teams = {
+                    team.pk: team
+                    for team in models.TeamsInSeason.objects.filter(season=season)
+                }
+                invalid_team_rows = [
+                    row["line"]
+                    for row in rows_to_import
+                    if row["home_team_id"] not in season_teams
+                    or row["away_team_id"] not in season_teams
+                ]
+                if (existing_lines and not ignore_existing) or invalid_team_rows:
+                    errors.extend(
+                        f"Row {line}: this match already exists in the selected season."
+                        for line in sorted(existing_lines)
+                        if not ignore_existing
+                    )
+                    errors.extend(
+                        f"Row {line}: a team no longer belongs to the selected season."
+                        for line in invalid_team_rows
+                    )
+                    preview = staged
+                else:
+                    if rows_to_import:
+                        models.Match.objects.bulk_create(
+                            [
+                                models.Match(
+                                    season=season,
+                                    match_time=datetime.fromisoformat(
+                                        row["match_time"]
+                                    ),
+                                    field=row["field"],
+                                    home_team=season_teams[row["home_team_id"]],
+                                    away_team=season_teams[row["away_team_id"]],
+                                    match_type=models.MatchTypes.REGULAR_SEASON,
+                                )
+                                for row in rows_to_import
+                            ]
+                        )
+                    request.session.pop(MATCH_IMPORT_SESSION_KEY, None)
+                    skipped_count = staged.get("ignored_existing_count", 0)
+                    if ignore_existing:
+                        skipped_count += len(existing_lines)
+                    if rows_to_import:
+                        messages.success(
+                            request,
+                            f"Imported {len(rows_to_import)} matches. "
+                            f"Skipped {skipped_count} existing matches.",
+                        )
+                    else:
+                        messages.info(
+                            request,
+                            f"No new matches to import. "
+                            f"Skipped {skipped_count} existing matches.",
+                        )
+                    return redirect("admin:index")
+        elif form.is_valid():
+            rows, errors = parse_match_file(
+                request.FILES["file"],
+                season=form.cleaned_data["season"],
+                delimiter=form.cleaned_data["delimiter"],
+                datetime_format=form.cleaned_data["datetime_format"],
+                date_column=form.cleaned_data["date_column"],
+                home_column=form.cleaned_data["home_column"],
+                away_column=form.cleaned_data["away_column"],
+                field_column=form.cleaned_data["field_column"],
+                has_header=form.cleaned_data["has_header"],
+                ignore_existing=form.cleaned_data["ignore_existing"],
+            )
+            if not errors:
+                season = form.cleaned_data["season"]
+                ignored_existing_count = 0
+                if form.cleaned_data["ignore_existing"]:
+                    rows, ignored_existing_count = exclude_existing_match_rows(
+                        rows, season
+                    )
+                for row in rows:
+                    row["display_time"] = datetime.fromisoformat(
+                        row["match_time"]
+                    ).strftime("%Y-%m-%d %H:%M:%S %Z")
+                preview = {
+                    "season": season.year,
+                    "rows": rows,
+                    "ignored_existing_count": ignored_existing_count,
+                    "summary": summarize_match_rows(
+                        rows,
+                        models.TeamsInSeason.objects.filter(season=season).values_list(
+                            "current_abbreviation", flat=True
+                        ),
+                    ),
+                }
+                request.session[MATCH_IMPORT_SESSION_KEY] = {
+                    "season_id": season.pk,
+                    "ignore_existing": form.cleaned_data["ignore_existing"],
+                    **preview,
+                }
+
+    context = dict(
+        admin.site.each_context(request),
+        form=form,
+        title="Bulk import matches",
+        preview=preview,
+        errors=errors,
+    )
+    return render(request, "admin/match_bulk_import.html", context)
+
+
 admin.site.register(models.TeamsInSeason, PlayersInTeamAdmin)
 admin.site.register(models.Team)
 admin.site.register(models.Season, TeamsInSeasonAdmin)
@@ -346,6 +502,11 @@ get_urls = admin.site.get_urls
 def custom_get_urls():
     urls = get_urls()
     custom_urls = [
+        path(
+            "match-bulk-import/",
+            admin.site.admin_view(match_bulk_import),
+            name="match-bulk-import",
+        ),
         path(
             "season-end-accolades/",
             admin.site.admin_view(season_end_accolades),

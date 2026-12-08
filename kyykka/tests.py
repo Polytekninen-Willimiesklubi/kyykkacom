@@ -1,9 +1,16 @@
+# Create your tests here.
 from io import StringIO
 
 from django.contrib.auth.models import User
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import CommandError, call_command
 from django.test import TestCase
 
+from kyykka.match_import import (
+    exclude_existing_match_rows,
+    parse_match_file,
+    summarize_match_rows,
+)
 from kyykka.models import (
     Accolade,
     CurrentSeason,
@@ -170,3 +177,131 @@ class CreateDemoAdminCommandTests(TestCase):
         existing_user.refresh_from_db()
         self.assertFalse(existing_user.is_superuser)
         self.assertTrue(existing_user.check_password("original"))
+
+
+from kyykka import models
+
+
+class MatchImportTests(TestCase):
+    def setUp(self):
+        self.season = models.Season.objects.create(year="2023")
+        self.home_team = models.Team.objects.create(name="Home team", abbreviation="H")
+        self.away_team = models.Team.objects.create(name="Away team", abbreviation="A")
+        models.TeamsInSeason.objects.create(
+            season=self.season,
+            team=self.home_team,
+            current_name="Home team",
+            current_abbreviation="H",
+        )
+        models.TeamsInSeason.objects.create(
+            season=self.season,
+            team=self.away_team,
+            current_name="Away team",
+            current_abbreviation="A",
+        )
+
+    def parse(self, content, **overrides):
+        options = {
+            "season": self.season,
+            "delimiter": ",",
+            "datetime_format": "%Y-%m-%d %H:%M:%S",
+            "date_column": 0,
+            "home_column": 1,
+            "away_column": 2,
+            "field_column": 3,
+            "has_header": False,
+        }
+        options.update(overrides)
+        uploaded_file = SimpleUploadedFile("matches.csv", content.encode("utf-8"))
+        return parse_match_file(uploaded_file, **options)
+
+    def test_parses_rows_with_custom_delimiter_and_column_mapping(self):
+        rows, errors = self.parse(
+            "H;2023-02-22 17:00;A;2\n",
+            delimiter=";",
+            datetime_format="%Y-%m-%d %H:%M",
+            date_column=1,
+            home_column=0,
+            away_column=2,
+            field_column=3,
+        )
+
+        self.assertEqual(errors, [])
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["home_abbreviation"], "H")
+        self.assertEqual(rows[0]["away_abbreviation"], "A")
+        self.assertEqual(rows[0]["field"], 2)
+
+    def test_rejects_year_mismatch_and_unknown_team(self):
+        rows, errors = self.parse("2024-02-22 17:00:00,H,missing,2\n")
+
+        self.assertEqual(rows, [])
+        self.assertTrue(
+            any("does not match selected season" in error for error in errors)
+        )
+
+    def test_rejects_match_that_already_exists(self):
+        home_team = models.TeamsInSeason.objects.get(current_abbreviation="H")
+        away_team = models.TeamsInSeason.objects.get(current_abbreviation="A")
+        models.Match.objects.create(
+            season=self.season,
+            match_time="2023-02-22T17:00:00+02:00",
+            home_team=home_team,
+            away_team=away_team,
+            field=2,
+        )
+
+        rows, errors = self.parse("2023-02-22 17:00:00,H,A,2\n")
+
+        self.assertEqual(len(rows), 1)
+        self.assertTrue(any("already exists" in error for error in errors))
+
+    def test_existing_matches_can_be_ignored(self) -> None:
+        home_team = models.TeamsInSeason.objects.get(current_abbreviation="H")
+        away_team = models.TeamsInSeason.objects.get(current_abbreviation="A")
+        models.Match.objects.create(
+            season=self.season,
+            match_time="2023-02-22T17:00:00+02:00",
+            home_team=home_team,
+            away_team=away_team,
+            field=2,
+        )
+
+        rows, errors = self.parse(
+            "2023-02-22 17:00:00,H,A,2\n2023-02-23 17:00:00,H,A,2\n",
+            ignore_existing=True,
+        )
+        import_rows, skipped_count = exclude_existing_match_rows(rows, self.season)
+
+        self.assertEqual(errors, [])
+        self.assertEqual(len(import_rows), 1)
+        self.assertEqual(skipped_count, 1)
+
+    def test_schedule_summary_reports_weeks_dates_and_equal_team_counts(self) -> None:
+        rows = [
+            {
+                "match_time": "2023-02-22T17:00:00+02:00",
+                "home_abbreviation": "H",
+                "away_abbreviation": "A",
+            },
+            {
+                "match_time": "2023-02-26T17:00:00+02:00",
+                "home_abbreviation": "H",
+                "away_abbreviation": "A",
+            },
+            {
+                "match_time": "2023-02-27T17:00:00+02:00",
+                "home_abbreviation": "H",
+                "away_abbreviation": "A",
+            },
+        ]
+
+        summary = summarize_match_rows(rows, ["H", "A", "UNSCHEDULED"])
+
+        self.assertEqual(summary["weekly_counts"], [("2023-W08", 2), ("2023-W09", 1)])
+        self.assertEqual(summary["start_date"], "2023-02-22")
+        self.assertEqual(summary["end_date"], "2023-02-27")
+        self.assertFalse(summary["equal_team_games"])
+        self.assertEqual(
+            summary["team_counts"], [("A", 3), ("H", 3), ("UNSCHEDULED", 0)]
+        )
