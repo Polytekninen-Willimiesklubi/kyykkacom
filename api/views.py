@@ -263,19 +263,24 @@ class IsCaptainForTeam(permissions.BasePermission):
     """Permission check to verify if user is captain in the right team for reserving players"""
 
     def has_permission(self, request: Request, view):
-        # if request.user.is_superuser:
-        #     return True
+        if request.user.is_superuser:
+            return True
         try:
             current = CurrentSeason.objects.first()
             assert current is not None
+            user_proxy = UserProxy.objects.get(pk=request.user.pk)
             player = PlayersInTeam.objects.filter(
-                team_season__season=current.season, player=request.user
+                team_season__season=current.season, player=user_proxy
             ).first()
             if player is None:
                 return None
+            team_id = None
             try:
-                team_id = int(request.query_params.get("team", None))  # type: ignore
-            except ValueError:
+                team_id = request.query_params.get("team", None)
+                if team_id is None:
+                    team_id = request.data.get("orgId", None)  # type: ignore
+                team_id = int(team_id)  # type: ignore
+            except TypeError:
                 return False
             return player.is_captain and player.team_season.team.pk == team_id
         except (ValueError, TypeError):

@@ -5,11 +5,20 @@ const baseUrl = `${import.meta.env.VITE_API_URL}/seasons`;
 
 export const useNavBarStore = defineStore('navbar', () => {
     const selectedSeason = ref(JSON.parse(localStorage.getItem('selectedSeason')) || []);
+    const currentSeason = ref(JSON.parse(localStorage.getItem('currentSeason')) || null);
     const seasons = ref([]);
     const loaded = ref(false);
     for (const key of ['allSeasons', 'allTeams', 'secondStage', 'seasonTeamAccolades']) {
         localStorage.removeItem(key);
     }
+
+    const currentSeasonName = computed(() => {
+        if (currentSeason.value !== null) {
+            // "Kausi 2115" -> 2115
+            return currentSeason.value["name"].split(" ")[1];
+        }
+        return null;
+    })
 
     const seasonId = computed(() => {
         if (selectedSeason.value === null || selectedSeason.value.id === null) return undefined;
@@ -73,7 +82,10 @@ export const useNavBarStore = defineStore('navbar', () => {
             }
             const payload = await response.json();
             const allSeasons = payload[0];
-            const currentSeason = payload[1];
+            const _currentSeason = payload[1];
+
+            currentSeason.value = _currentSeason
+            localStorage.setItem('currentSeason', JSON.stringify(_currentSeason.value))
 
             allSeasons.sort((x, y) => { // This makes the current year top most
                 if (x.name < y.name) {
@@ -99,6 +111,7 @@ export const useNavBarStore = defineStore('navbar', () => {
             loaded.value = true;
         }
     }
+
     return {
         selectedSeason,
         seasons,
@@ -108,6 +121,8 @@ export const useNavBarStore = defineStore('navbar', () => {
         playoffFormat,
         playoffLines,
         secondStagePlayoffLines,
+        currentSeason,
+        currentSeasonName,
         setSelectedSeason,
         setSelectedSeasonById,
         getSeasons,

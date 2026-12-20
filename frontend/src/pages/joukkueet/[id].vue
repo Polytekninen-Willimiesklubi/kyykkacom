@@ -116,7 +116,11 @@
           <v-expansion-panels>
             <v-expansion-panel
               title="Varaa pelaajia"
-              v-if="teamStore.reserveLoading || teamStore.reserveAllowed"
+              v-if="
+                navStore.currentSeasonName === teamStore.selectedSeasonId
+                && (teamStore.reserveLoading || teamStore.reserveAllowed)
+
+              "
             >
               <v-expansion-panel-text>
                 <v-text-field 
@@ -142,7 +146,7 @@
                     <v-icon
                       icon="mdi-plus"
                       color=green
-                      @click="teamStore.reservePlayer(item)"
+                      @click="teamStore.reservePlayer(item, route.params.id)"
                     />
                   </template>
                   <!-- <template #bottom></template> -->
@@ -282,6 +286,7 @@
 import { useTeamsStore } from '@/stores/teams.store';
 import { useAuthStore } from '@/stores/auth.store';
 import { useHofStore } from '@/stores/hof.store';
+import { useNavBarStore } from '@/stores/navbar.store';
 import { useRoute } from 'vue-router/auto';
 import {
   headersTeamPlayers,
@@ -293,13 +298,13 @@ import {
 const teamStore = useTeamsStore();
 const authStore = useAuthStore();
 const hofStore = useHofStore();
+const navStore = useNavBarStore();
 
 const route = useRoute('/joukkueet/[id]');
 
 const search = ref('');
 const matchSearch = ref('');
 const panel = ref([0]);
-
 
 function handleRedirect(value, row) {
   location.href = '/pelaajat/' + row.item.player
@@ -320,6 +325,10 @@ hofStore.getTeamAccolades(route.params.id)
 teamStore.getTeamPlayers(route.params.id)
 if (authStore.loggedIn && (authStore.isCaptain || authStore.isSuperUser)) {
   teamStore.getReserve(route.params.id)
+}
+
+if (navStore.currentSeason.value === null) {
+  navStore.getSeasons();
 }
 
 // Forcing reload of the page fixes a issue where if I am at some location '/page/15' and I have 

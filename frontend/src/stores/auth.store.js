@@ -1,4 +1,5 @@
 const baseUrl = `${import.meta.env.VITE_API_URL}/login/`;
+const csrfUrl = `${import.meta.env.VITE_API_URL}/csrf/`;
 
 export function getCookie(name) {
     let cookieValue = null
@@ -16,7 +17,10 @@ export function getCookie(name) {
 }
 
 export async function fetchNewToken() {
-    await fetch('api/csrf/', { credentials: 'include' })
+    const response = await fetch(csrfUrl, { credentials: 'include' });
+    if (!response.ok) {
+        throw new Error(`Failed to refresh CSRF token (HTTP ${response.status}).`);
+    }
 }
 
 export const useAuthStore = defineStore('auth', () => {
@@ -65,44 +69,45 @@ export const useAuthStore = defineStore('auth', () => {
                     alert.value = true;
                     return false;
                 }
-                fetchNewToken();
-                let success = logIn(true);
+                await fetchNewToken();
+                const success = await logIn(true);
                 if (!success) {
                     logOut();
                     alert.value = true;
                     return false;
                 }
-                alert.value = false;
-                loggedIn.value = true;
+                return success;
+            }
 
-                return true;
-            } else if (response.status === 400) {
+            if (!response.ok) {
                 alert.value = true;
                 return false;
             }
 
-            alert.value = false;
-            if (data) {
-                userId.value = data.user.id;
-                roleId.value = data.role;
-                teamId.value = data.team_id;
-                teamSeasonId.value = data.team_season_id;
-                playerName.value = data.user.player_name;
-                // store user details local storage to keep user logged in between page refreshes
-                localStorage.setItem('userId', JSON.stringify(data.user.id));
-                localStorage.setItem('teamId', JSON.stringify(data.team_id));
-                localStorage.setItem('teamSeasonId', JSON.stringify(data.team_season_id));
-                localStorage.setItem('roleId', JSON.stringify(data.role));
-                localStorage.setItem('playerName', JSON.stringify(data.user.player_name));
-                localStorage.setItem('loggedIn', JSON.stringify(true));
+            if (!data?.user) {
+                throw new Error('Login response did not contain user details.');
             }
 
+            alert.value = false;
+            userId.value = data.user.id;
+            roleId.value = data.role;
+            teamId.value = data.team_id;
+            teamSeasonId.value = data.team_season_id;
+            playerName.value = data.user.player_name;
+            // Store user details to keep the login across page reloads.
+            localStorage.setItem('userId', JSON.stringify(data.user.id));
+            localStorage.setItem('teamId', JSON.stringify(data.team_id));
+            localStorage.setItem('teamSeasonId', JSON.stringify(data.team_season_id));
+            localStorage.setItem('roleId', JSON.stringify(data.role));
+            localStorage.setItem('playerName', JSON.stringify(data.user.player_name));
+            localStorage.setItem('loggedIn', JSON.stringify(true));
 
             loggedIn.value = true;
             return true;
 
         } catch (error) {
-            console.log(error);
+            console.error('Login failed.', error);
+            alert.value = true;
             return false;
         }
     }
