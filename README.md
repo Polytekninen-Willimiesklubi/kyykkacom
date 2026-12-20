@@ -51,6 +51,7 @@ Repository for kyykka.com 2.0
    ```python
    SECRET_KEY = "replace-with-secure-key"
    DEBUG = True
+   CSRF_TRUSTED_ORIGINS = ["http://localhost:3000", "http://localhost:5173"]
    DATABASES = {
        "default": {
            "ENGINE": "django.db.backends.mysql",
