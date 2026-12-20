@@ -317,7 +317,7 @@ export const useTeamsStore = defineStore('joukkue', () => {
         }
     }
 
-    async function reservePlayer(player) {
+    async function reservePlayer(player, orgId) {
         const navStore = useNavBarStore();
         const authStore = useAuthStore();
         if (!authStore.loggedIn) {
@@ -327,23 +327,27 @@ export const useTeamsStore = defineStore('joukkue', () => {
         if (!confirm('Haluatko varmasti varata pelaajan "' + player.player_name + '"?')) {
             return;
         }
-        const question = '?season=' + navStore.seasonId + '&team=' + authStore.teamId;
+
         const requestOpt = {
             method: 'POST',
             headers: {
                 'X-CSRFToken': getCookie('csrftoken'),
                 'content-type': 'application/json',
             },
-            body: JSON.stringify({ player: player.id }),
+            body: JSON.stringify({
+                player: player.id,
+                season: navStore.seasonId,
+                orgId: orgId
+            }),
             credentials: 'include'
         };
 
         try {
-            let response = await fetch(reserveUrl + question, requestOpt);
+            let response = await fetch(reserveUrl, requestOpt);
             if (!response.ok && response.status === 403) {
                 fetchNewToken();
                 requestOpt.headers['X-CSRFToken'] = getCookie('csrftoken');
-                response = await fetch(reserveUrl + question, requestOpt);
+                response = await fetch(reserveUrl, requestOpt);
                 if (!response.ok) {
                     console.log("Post request to reserve player was denied: " + response);
                 }

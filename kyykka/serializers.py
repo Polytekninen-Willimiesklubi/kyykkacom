@@ -22,6 +22,7 @@ from kyykka.models import (
     TeamAccolade,
     TeamsInSeason,
     Throw,
+    UserProxy,
 )
 from utils.caching import getFromCache, setToCache
 
@@ -414,14 +415,19 @@ class ReserveCreateSerializer(serializers.ModelSerializer):
     player = serializers.PrimaryKeyRelatedField(
         validators=[required], queryset=User.objects.all()
     )
-    # season = serializers.SerializerMethodField()
+    season = serializers.PrimaryKeyRelatedField(
+        validators=[required], queryset=Season.objects.all()
+    )
+    orgId = serializers.PrimaryKeyRelatedField(
+        validators=[required], queryset=Team.objects.all()
+    )
     #
     # def get_season(self):
     #     return CurrentSeason.objects.first().season
 
     class Meta:
         model = PlayersInTeam
-        fields = ("id", "player")
+        fields = ("id", "player", "season", "orgId")
         # validators = [
         #     UniqueTogetherValidator(
         #         queryset=PlayersInTeam.objects.all(),
@@ -430,18 +436,28 @@ class ReserveCreateSerializer(serializers.ModelSerializer):
         # ]
 
     def create(self, validated_data):
-        user = self.context.get("request").user
-        add_player = validated_data["player"]
-        season = CurrentSeason.objects.first().season
+        user = validated_data["player"]
+        org_id = validated_data["orgId"]
+        season = validated_data["season"]
+
+        current_season = CurrentSeason.objects.first()
+        if current_season is None:
+            return False, "NO_CURRENT_SEASON"
+        if season.pk != current_season.season.pk:
+            return False, "NON_CURRENT_SEASON_RESERVE"
         try:
-            team = user.teamsinseason_set.get(season=season)
-            PlayersInTeam.objects.create(team_season=team, player=add_player)
+            user_proxy = UserProxy.objects.get(pk=user.id)
+            team = TeamsInSeason.objects.get(team=org_id, season=season)
+            PlayersInTeam.objects.create(team_season=team, player=user_proxy)
         except IntegrityError:
-            print("reserve duplicate", user.id, add_player)
+            print("reserve duplicate", user.id, user)
             return False, "DUPLICATE"
-        except Team.DoesNotExist:
-            print("reserve team 404", user.id, add_player)
+        except TeamsInSeason.DoesNotExist:
+            print("reserve team 404", user.id, user)
             return False, "USER_TEAM_404"
+        except UserProxy.DoesNotExist:
+            print("User proxy missing", user.id, user)
+            return False, "USER_PROXY_MISSING"
         return True, ""
 
 
